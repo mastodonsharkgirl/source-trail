@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { Button } from "./ui/button";
 import { defaultNotes, searchRecord, SEMANTIC_THRESHOLD } from "../lib/session";
 import {
@@ -7,6 +7,7 @@ import {
   type SourceNote,
 } from "../lib/sources";
 import { lexicalSearch, type RankedPassage } from "../lib/ranking";
+import { importedNote } from "../lib/import-note";
 import {
   acceptsWorkerResponse,
   type WorkerRequest,
@@ -181,6 +182,36 @@ export default function SourceDesk() {
       setStatus("Notes changed. Search again.");
     } catch (issue) {
       setError(issue instanceof Error ? issue.message : "Check your note.");
+    }
+  }
+  async function importFile(event: ChangeEvent<HTMLInputElement>) {
+    const input = event.currentTarget;
+    const file = input.files?.[0];
+    if (!file) return;
+
+    try {
+      if (!/\.(md|txt)$/i.test(file.name)) {
+        throw new Error("Choose a Markdown (.md) or plain-text (.txt) file.");
+      }
+      if (notes.length >= 12) {
+        throw new Error("The workspace already has 12 notes. Remove or reset a note before importing another.");
+      }
+      const imported = importedNote(file.name, await file.text());
+      const note: SourceNote = {
+        id: `import-${Date.now()}`,
+        ...imported,
+      };
+      const updated = [...notes, note];
+      validateSources(updated);
+      invalidate(true);
+      setNotes(updated);
+      setSelected(note.id);
+      setEditing(null);
+      setStatus(`Imported ${note.title}. Search it locally.`);
+    } catch (issue) {
+      setError(issue instanceof Error ? issue.message : "The note could not be imported.");
+    } finally {
+      input.value = "";
     }
   }
   function focusSource(edit = false) {
@@ -389,6 +420,17 @@ export default function SourceDesk() {
               >
                 + Add a note
               </Button>
+              <label className="import-note-control">
+                <span>Import a note</span>
+                <input
+                  type="file"
+                  accept=".md,.txt,text/markdown,text/plain"
+                  aria-label="Import a Markdown or text note"
+                  onChange={importFile}
+                  disabled={notes.length >= 12}
+                />
+              </label>
+              <p className="import-note-help">Markdown and plain text stay in memory and clear on reload.</p>
               <button className="reset-button" onClick={reset}>
                 Reset workspace <span aria-hidden="true">↺</span>
               </button>

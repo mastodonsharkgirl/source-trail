@@ -385,6 +385,37 @@ button {
   min-height: 36px;
   padding: 8px 12px;
 }
+.import-note-control {
+  align-items: center;
+  border: 1px solid var(--line);
+  color: var(--ink);
+  cursor: pointer;
+  display: inline-flex;
+  font-size: 12px;
+  margin-top: 8px;
+  min-height: 36px;
+  padding: 8px 12px;
+}
+.import-note-control:hover {
+  border-color: var(--ink);
+}
+.import-note-control:focus-within {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+.import-note-control input {
+  block-size: 1px;
+  inline-size: 1px;
+  opacity: 0;
+  overflow: hidden;
+  position: absolute;
+}
+.import-note-help {
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.45;
+  margin: 8px 0 0;
+}
 .reset-button {
   display: block;
   font-size: 11px;

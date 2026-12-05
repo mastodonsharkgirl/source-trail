@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { validateSources } from '../src/lib/sources.js';
+import { importedNote } from '../src/lib/import-note.js';
 
 const source = { id: 'camera', title: 'Camera', version: 'v1', text: 'First passage.\n\nSecond passage.' };
 
@@ -36,5 +37,27 @@ describe('validateSources', () => {
     const notes = Array.from({ length: 13 }, (_, index) => ({ id: `note-${index}`, title: 'T', version: 'v', text: 'a' }));
     expect(() => validateSources(notes)).toThrow(/12 source notes/i);
     expect(() => validateSources(Array.from({ length: 12 }, (_, index) => ({ id: `note-${index}`, title: 'T', version: 'v', text: 'a\n\nb\n\nc' })))).toThrow(/at most 24/i);
+  });
+});
+
+describe('importedNote', () => {
+  it('uses a Markdown heading as the title and keeps its body as exact source text', () => {
+    expect(importedNote('incident-runbook.md', '# Cache recovery\n\nRestart the worker after the cache check.')).toEqual({
+      title: 'Cache recovery',
+      version: 'Imported locally',
+      text: 'Restart the worker after the cache check.',
+    });
+  });
+
+  it('uses the filename when a plain-text file has no heading', () => {
+    expect(importedNote('On-call handoff.txt', 'Escalate an unresolved payment event.')).toEqual({
+      title: 'On-call handoff',
+      version: 'Imported locally',
+      text: 'Escalate an unresolved payment event.',
+    });
+  });
+
+  it('rejects a file without searchable text', () => {
+    expect(() => importedNote('empty.md', '# Heading\n\n')).toThrow(/text/i);
   });
 });

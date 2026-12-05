@@ -148,6 +148,21 @@ test("failed asset load is retryable and text matching remains available", async
   ).toBeVisible({ timeout: 90_000 });
 });
 
+test("imports a local Markdown note into the in-memory source pack", async ({ page }) => {
+  await page.goto(`${prefix}baseline/`);
+  await page.getByLabel("Import a Markdown or text note").setInputFiles({
+    name: "runbook.md",
+    mimeType: "text/markdown",
+    buffer: Buffer.from("# Database recovery\n\nEscalate a stalled migration after reviewing the change record."),
+  });
+  await expect(page.getByText("Imported Database recovery. Search it locally.", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Text matching — no model", exact: true }).click();
+  await page.getByLabel("Your question").fill("stalled migration");
+  await page.getByRole("button", { name: "Find passages", exact: true }).click();
+  await expect(page.getByTestId("result").first()).toContainText("Database recovery");
+  await expect(page.getByTestId("reader")).toContainText("Imported locally");
+});
+
 test("reset and edit during pending download recover without stale results", async ({
   page,
 }, testInfo) => {
