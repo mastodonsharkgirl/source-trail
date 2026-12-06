@@ -1,12 +1,15 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { Button } from "./ui/button";
 import { defaultNotes, searchRecord, SEMANTIC_THRESHOLD } from "../lib/session";
 import {
   validateSources,
   MAX_QUERY_CHARACTERS,
+  MAX_CORPUS_BYTES,
+  MAX_NOTES,
   type SourceNote,
 } from "../lib/sources";
 import { lexicalSearch, type RankedPassage } from "../lib/ranking";
+import { importedNote } from "../lib/import-note";
 import {
   acceptsWorkerResponse,
   type WorkerRequest,
@@ -36,6 +39,7 @@ export default function SourceDesk() {
   const worker = useRef<InstanceType<typeof Worker> | null>(null);
   const job = useRef<Pick<WorkerRequest, "jobId" | "revision"> | null>(null);
   const serial = useRef(0);
+  const fileRead = useRef(0);
   const reader = useRef<HTMLElement>(null);
   const editorTitle = useRef<HTMLInputElement>(null);
   const sourceIndex = useRef<HTMLDetailsElement>(null);
@@ -48,7 +52,13 @@ export default function SourceDesk() {
       ? results[0]!.score >= SEMANTIC_THRESHOLD
       : results[0]!.score > 0);
 
-  useEffect(() => () => worker.current?.terminate(), []);
+  useEffect(
+    () => () => {
+      fileRead.current++;
+      worker.current?.terminate();
+    },
+    [],
+  );
   useEffect(() => {
     if (sourceIndex.current && matchMedia("(max-width: 759px)").matches)
       sourceIndex.current.open = false;
@@ -160,6 +170,7 @@ export default function SourceDesk() {
     } satisfies WorkerRequest);
   }
   function reset() {
+    fileRead.current++;
     invalidate(true);
     setNotes(defaultNotes());
     setQuery("");
@@ -174,6 +185,7 @@ export default function SourceDesk() {
         ? notes.map((note) => (note.id === editing.id ? editing : note))
         : [...notes, editing];
       validateSources(updated);
+      fileRead.current++;
       invalidate(true);
       setNotes(updated);
       setSelected(editing.id);
@@ -181,6 +193,51 @@ export default function SourceDesk() {
       setStatus("Notes changed. Search again.");
     } catch (issue) {
       setError(issue instanceof Error ? issue.message : "Check your note.");
+    }
+  }
+  async function importFile(event: ChangeEvent<HTMLInputElement>) {
+    const input = event.currentTarget;
+    const file = input.files?.[0];
+    input.value = "";
+    if (!file) return;
+
+    const read = ++fileRead.current;
+    try {
+      if (!/\.(md|txt)$/i.test(file.name)) {
+        throw new Error("Choose a Markdown (.md) or plain-text (.txt) file.");
+      }
+      if (notes.length >= MAX_NOTES) {
+        throw new Error(
+          `The workspace already has ${MAX_NOTES} notes. Reset the workspace before importing another.`,
+        );
+      }
+      if (file.size > MAX_CORPUS_BYTES) {
+        throw new Error("Choose a note no larger than 16 KB.");
+      }
+      setError("");
+      setStatus("Reading the file on your device…");
+      const text = await file.text();
+      if (read !== fileRead.current) return;
+
+      const note: SourceNote = {
+        id: `import-${read}-${Date.now()}`,
+        ...importedNote(file.name, text),
+      };
+      const updated = [...notes, note];
+      validateSources(updated);
+      invalidate(true);
+      setNotes(updated);
+      setSelected(note.id);
+      setEditing(null);
+      setStatus(`Imported ${note.title}. Search it locally.`);
+    } catch (issue) {
+      if (read !== fileRead.current) return;
+      setError(
+        issue instanceof Error
+          ? issue.message
+          : "The note could not be imported.",
+      );
+      setStatus("Import did not complete.");
     }
   }
   function focusSource(edit = false) {
@@ -385,10 +442,23 @@ export default function SourceDesk() {
                   setError("");
                   focusSource(true);
                 }}
-                disabled={notes.length >= 12}
+                disabled={notes.length >= MAX_NOTES}
               >
                 + Add a note
               </Button>
+              <label className="import-note-control">
+                <span>Import a note</span>
+                <input
+                  type="file"
+                  accept=".md,.txt,text/markdown,text/plain"
+                  aria-label="Import a Markdown or text note"
+                  onChange={importFile}
+                  disabled={notes.length >= MAX_NOTES}
+                />
+              </label>
+              <p className="import-note-help">
+                Markdown and plain text stay in memory and clear on reload.
+              </p>
               <button className="reset-button" onClick={reset}>
                 Reset workspace <span aria-hidden="true">↺</span>
               </button>
@@ -711,11 +781,17 @@ export default function SourceDesk() {
               fictional sources and 12 passages are a tiny test, not evidence of
               general accuracy.
             </p>
-            <a href={`${import.meta.env.BASE_URL}evidence/evaluation.json`} download>
+            <a
+              href={`${import.meta.env.BASE_URL}evidence/evaluation.json`}
+              download
+            >
               Download raw evaluation ↗
             </a>{" "}
             ·{" "}
-            <a href={`${import.meta.env.BASE_URL}evidence/source-trail-fixture.json`} download>
+            <a
+              href={`${import.meta.env.BASE_URL}evidence/source-trail-fixture.json`}
+              download
+            >
               Frozen test set ↗
             </a>
           </details>
@@ -753,8 +829,13 @@ export default function SourceDesk() {
               Editing sources invalidates results and unloads the model to clear
               pending work.
             </p>
-            <a href={`${import.meta.env.BASE_URL}models/manifest.json`}>Pinned asset hashes ↗</a> ·{" "}
-            <a href={`${import.meta.env.BASE_URL}evidence/architecture.txt`}>Architecture ↗</a>
+            <a href={`${import.meta.env.BASE_URL}models/manifest.json`}>
+              Pinned asset hashes ↗
+            </a>{" "}
+            ·{" "}
+            <a href={`${import.meta.env.BASE_URL}evidence/architecture.txt`}>
+              Architecture ↗
+            </a>
           </details>
         </div>
       </section>

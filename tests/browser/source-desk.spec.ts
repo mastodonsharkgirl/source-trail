@@ -148,6 +148,35 @@ test("failed asset load is retryable and text matching remains available", async
   ).toBeVisible({ timeout: 90_000 });
 });
 
+test("imports a local Markdown note into the in-memory source pack", async ({
+  page,
+}) => {
+  await page.goto(`${prefix}baseline/`);
+  await page.getByLabel("Import a Markdown or text note").setInputFiles({
+    name: "runbook.md",
+    mimeType: "text/markdown",
+    buffer: Buffer.from(
+      "# Database recovery\n\nEscalate a stalled migration after reviewing the change record.",
+    ),
+  });
+  await expect(
+    page.getByText("Imported Database recovery. Search it locally.", {
+      exact: true,
+    }),
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: "Text matching — no model", exact: true })
+    .click();
+  await page.getByLabel("Your question").fill("stalled migration");
+  await page
+    .getByRole("button", { name: "Find passages", exact: true })
+    .click();
+  await expect(page.getByTestId("result").first()).toContainText(
+    "Database recovery",
+  );
+  await expect(page.getByTestId("reader")).toContainText("Imported locally");
+});
+
 test("reset and edit during pending download recover without stale results", async ({
   page,
 }, testInfo) => {
@@ -587,4 +616,41 @@ test("abstention labels actual rows as reading alternatives, not matches", async
   await expect(
     page.getByTestId("results").locator(".column-heading"),
   ).not.toContainText("MATCHES");
+});
+
+test("reset discards an in-flight local read", async ({ page }) => {
+  await page.addInitScript(() => {
+    const read = File.prototype.text;
+    File.prototype.text = async function () {
+      const value = await read.call(this);
+      if (this.name !== "slow-private-note.txt") return value;
+      await new Promise<void>((resolve) => {
+        document.addEventListener("finish-test-read", () => resolve(), {
+          once: true,
+        });
+        document.documentElement.setAttribute("data-test-reading", "true");
+      });
+      return value;
+    };
+  });
+  await page.goto(`${prefix}baseline/`);
+  await page.getByLabel("Import a Markdown or text note").setInputFiles({
+    name: "slow-private-note.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from("Fictional terms for testing import interruption."),
+  });
+  await expect(page.locator("html")).toHaveAttribute(
+    "data-test-reading",
+    "true",
+  );
+  await page.getByRole("button", { name: /Reset workspace/ }).click();
+  await page.evaluate(() =>
+    document.dispatchEvent(new Event("finish-test-read")),
+  );
+  await expect(
+    page.getByText("Workspace reset. Only the fictional source pack remains."),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: /slow-private-note/ }),
+  ).toHaveCount(0);
 });
